@@ -206,7 +206,7 @@ socket EOF（:ime 进程死亡）
 ## 7. 未验证项
 
 1. 真实重启后的 `BOOT_COMPLETED` 恢复：本轮未做（重启会丢失无线 adb 连接）。
-2. 方案 B 的 Chaquopy-in-`:ime`、abstract Unix socket、`mqtt_net.stop()` → `start()` 重建、双答去重：均未实现/未实测。
+2. 方案 B 的 Chaquopy-in-`:ime` 已在 v3 最小原型实测可用（见 §10）；abstract Unix socket 交接、`mqtt_net.stop()` → `start()` 重建、双答去重仍未实现。
 3. `Settings.Secure.enabled_input_methods` 在 targetSdk>33 抛异常为 xime 实测结论；msime（targetSdk 36）当前用服务 active 标记，未单独验证该 API。
 4. 方案 A 在系统内存压力下的 LMK 行为（未构造压力场景）。
 
@@ -259,3 +259,32 @@ client_mqtt.rpc("r=RpcUiController.buildInfo(False)",
 - 方案 A 已完整实现并在真机验证：APK 73.17MB，主进程（前台服务）与 `:ime`（系统绑定）各自达标；RPC 与输入法状态解耦；force-stop 是唯一全灭场景（Android 语义，无法规避）。
 - 方案 B 的收益集中在键盘启用后的保活强度（系统绑定、可免通知）与零 IPC 输入；代价是交接状态机、双答重复执行、交接丢内存态，以及 Python 与键盘同进程带来的稳定性/内存集中问题。
 - 两方案 APK 体积相同，差异只在运行时进程结构与可用性边界；方案 B 的所有收益在“键盘已启用”前提下才成立，新装/未启用键盘时仍回归方案 A 的主进程托管模式。
+
+---
+
+## 10. v3 最小原型 A/B 实测（2026-11-28，Nexus 6P / API 27）
+
+A 包 = `3bd661a`（host=main：Python + 前台服务在主进程）；B 包 = `60ea8ed`（host=ime：Python/MQTT 在 `:ime`，未实现 abstract socket 交接/滞回/双宿主）。同设备、同 topic、同客户端参数（`o=30, k=2**222, mb=6`）。
+
+| 指标 | A（main 宿主） | B（:ime 宿主） |
+|---|---|---|
+| APK 字节 / sha256 前缀 | 73,165,967 / `8899bd02` | 73,166,943 / `f0e1affc` |
+| force-stop 后冷启动 → RPC ready | 4.41 s（monkey 拉起主界面） | 8.26 s（`ime set` 触发系统绑定 `:ime`） |
+| 只开键盘、不打开主界面 | **RPC 不可用**：`:ime` 起来但主进程/Python 不启动，8.7 s 超时 | **可用**：`:ime` 就是宿主 |
+| imeState n=20 | 20/20 ok | 18/20 ok（2 次无回包，broker 侧） |
+| imeState 服务端延迟 | p50 551 ms / p95 1024 ms（mosquitto） | mosquitto p50 497 / p95 1146；codenow p50 147 / p95 251 |
+| imeKey('a') n=20 | 20/20 ok；p50 644 / p95 1327 ms | 20/20 ok；mosquitto p50 687 / p95 1350；codenow p50 223 / p95 504 |
+| PSS（键盘弹出） | 主 135,311 K + `:ime` 66,039 K = 201,350 K | 主 96,607 K + `:ime` 98,631 K = 195,238 K |
+| PSS（键盘隐藏） | 主进程常驻（FGS），`:ime` 常驻 | 主 95,897 K、`:ime` 90,143 K；主进程被杀后 `:ime` 51,790 K |
+| `am kill-all` 压力 | 两进程均存活（FGS + 系统绑定） | 两进程均存活（系统绑定 IME + 前台 Activity） |
+| 切走默认输入法 | 传输不断，UI 操作返回 `ime_not_active`，切回 0.4 s 恢复 | 同左（`:ime` 不被杀） |
+| 双答（gather_window=1 s，10 请求） | 0 条额外回包（1 次超时） | 0 条额外回包 |
+| 主进程前台服务 | 有 `RpcForegroundService` | 无（设计如此） |
+
+实测结论：
+
+- **延迟差异不成立**：同 broker 下 A/B 的 `latency_ms` 落在同一分布，波动主要来自 test.mosquitto.org（p95 可达 1.3 s）。B 的 RPC 输入少一次跨进程 IPC，但被 MQTT 往返淹没。
+- **内存总量几乎相同**：B 少约 6 MB（约 3%），只是把 Python 的内存从主进程搬到 `:ime`。
+- **B 的真实收益是可用性边界**：键盘在任意应用里被拉起即可提供 RPC，无需用户先打开 msime 主界面；A 在“只开键盘”场景完全不可用。
+- **B 的代价是冷启动**：`:ime` 的 `MSIMEInputService.onCreate` 结束后才启动 Python（日志显示 onCreate → `RpcImeHost.start` 约 4.8 s），首答约 8.3 s；A 是应用启动即起线程，4.4 s。
+- B 本题为最小原型，没有 abstract socket 交接、ready 门限、15 s 滞回、双宿主去重；双答为 0 是“单宿主”的结果，不代表完整 v3。
