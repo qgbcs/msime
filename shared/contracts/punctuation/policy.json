@@ -1,0 +1,65 @@
+{
+  "contractVersion": 6,
+  "simple": [
+    { "input": ",", "output": "，" },
+    { "input": ".", "output": "。" },
+    { "input": "?", "output": "？" },
+    { "input": "!", "output": "！" },
+    { "input": ";", "output": "；" },
+    { "input": ":", "output": "：" },
+    { "input": "(", "output": "（" },
+    { "input": ")", "output": "）" },
+    { "input": "[", "output": "【" },
+    { "input": "]", "output": "】" },
+    { "input": "\\", "output": "、" },
+    { "input": "`", "output": "·" },
+    { "input": "$", "output": "￥" },
+    { "input": "^", "output": "……" },
+    { "input": "_", "output": "——" },
+    { "input": "{", "output": "「" },
+    { "input": "}", "output": "」" }
+  ],
+  "japanese": [
+    { "input": ",", "output": "、" },
+    { "input": "\\", "output": "、" },
+    { "input": ".", "output": "。" },
+    { "input": "[", "output": "「" },
+    { "input": "]", "output": "」" },
+    { "input": "{", "output": "『" },
+    { "input": "}", "output": "』" },
+    { "input": "/", "output": "・" },
+    { "input": "~", "output": "〜" },
+    { "input": "?", "output": "？" },
+    { "input": "!", "output": "！" },
+    { "input": "(", "output": "（" },
+    { "input": ")", "output": "）" },
+    { "input": ":", "output": "：" },
+    { "input": ";", "output": "；" }
+  ],
+  "alternating": [
+    { "input": "\"", "opening": "“", "closing": "”" },
+    { "input": "'", "opening": "‘", "closing": "’" }
+  ],
+  "nested": {
+    "openingInput": "<",
+    "closingInput": ">",
+    "opening": "《",
+    "nestedOpening": "〈",
+    "closing": "》",
+    "nestedClosing": "〉"
+  },
+  "enumerationComma": [
+    { "input": "\\", "output": "、" },
+    { "input": "/", "output": "、" }
+  ],
+  "styles": {
+    "cornerQuotes": [
+      { "input": "\"", "opening": "『", "closing": "』" },
+      { "input": "'", "opening": "「", "closing": "」" }
+    ],
+    "hollowBrackets": [
+      { "input": "[", "output": "〖" },
+      { "input": "]", "output": "〗" }
+    ]
+  }
+}
