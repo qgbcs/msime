@@ -2,6 +2,7 @@ package app.msime.android;
 
 import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.ImageDecoder;
 import android.graphics.Rect;
@@ -10,6 +11,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Build;
 import android.view.View;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -269,6 +271,17 @@ public final class CandidateCanvasAssets {
         static Image decode(byte[] bytes) throws IOException {
             CandidateApngFrames frames = CandidateApngFrames.decode(bytes);
             if (frames != null) return new Image(frames.frameAt(0, false), frames, null);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                int w = bounds.outWidth, h = bounds.outHeight;
+                if (w < 1 || h < 1 || w > 2048 || h > 2048 || (long) w * h > 8_000_000)
+                    throw new IllegalArgumentException("candidate image dimensions");
+                Bitmap first = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                if (first == null) throw new IOException("candidate image not decoded");
+                return new Image(first, null, null);
+            }
             Drawable decoded = ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes)),
                 (decoder, info, source) -> {
                     int w = info.getSize().getWidth(), h = info.getSize().getHeight();
@@ -297,7 +310,7 @@ public final class CandidateCanvasAssets {
         void visible(View host, boolean visible) {
             if (visible) hosts.put(host, true); else hosts.remove(host);
             boolean play = ValueAnimator.areAnimatorsEnabled() && hosts.keySet().stream().anyMatch(View::isShown);
-            if (animated != null) {
+            if (animated != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 if (play && !started) { started = true; animated.start(); }
                 else if (!play && started) { animated.stop(); started = false; }
             }

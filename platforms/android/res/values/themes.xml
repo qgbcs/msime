@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- 用 Material 3 而不是框架的 Theme.Material：宿主用 MaterialCardView、MaterialButton、BottomNavigationView，它们解析各自的主题属性。 -->
     <!-- 清单里用的是 Theme.MSIME，属性都在 Theme.MSIME.Base。首次启动的开屏是 HomeActivity 自己的 home_intro 视图而不是系统 splash screen；values-v31 只把系统启动画面改成不画图标的页面底色。深色值来自 values-night 的同名颜色。 -->
     <style name="Theme.MSIME" parent="Theme.MSIME.Base" />
@@ -264,8 +264,8 @@
         <item name="android:layout_marginStart">16dp</item>
         <item name="android:textColor">?attr/colorPrimary</item>
         <item name="android:textSize">14sp</item>
-        <item name="android:textFontWeight">500</item>
-        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">500</item>
+        <item name="android:accessibilityHeading" tools:ignore="NewApi">true</item>
     </style>
 
     <style name="AboutSectionFooter" parent="">

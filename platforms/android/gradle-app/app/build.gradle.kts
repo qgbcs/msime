@@ -127,7 +127,7 @@ val verifyNativeArtifacts = tasks.register("verifyNativeArtifacts") {
             val stdout = ByteArrayOutputStream()
             val stderr = ByteArrayOutputStream()
             val result = execOperations.exec {
-                commandLine("bash", hostRoot.resolve("verify-native.sh").absolutePath, llvmReadelf.absolutePath, libraryDir.absolutePath, abi)
+                commandLine("bash", hostRoot.resolve("verify-native.sh").absolutePath, llvmReadelf.absolutePath, libraryDir.absolutePath, abi, minSdkVersion.toString())
                 standardOutput = stdout
                 errorOutput = stderr
                 isIgnoreExitValue = true
@@ -155,6 +155,10 @@ check(distribution == "github" || distribution == "play") {
     "msimeDistribution supports github and play, got '$distribution'"
 }
 
+// Android 8.1（API 27，如 Nexus 6P）也要能装，所以 minSdk 从 28 降到 27。原生库随之不能再压
+// RELR：DT_ANDROID_RELR 标签要 API 28 的链接器才认，见 build-native.sh 的 min_sdk 与 verify-native.sh。
+val minSdkVersion = 27
+
 android {
     namespace = "app.msime.android"
     compileSdk = 36
@@ -163,7 +167,7 @@ android {
 
     defaultConfig {
         applicationId = "app.msime.android"
-        minSdk = 28
+        minSdk = minSdkVersion
         // Google Play 自 2026-08-31 起要求新应用和更新以 API 36 为目标。
         targetSdk = 36
         // Grows with every release, as the platform requires for an update to install: 0.1.0 is 1000, 1.2.3 is 1002003.
@@ -195,10 +199,12 @@ android {
             create(edition.id) {
                 dimension = "edition"
                 if (edition.id != "full") {
-                    check(edition.applicationId.startsWith("$baseApplicationId.")) {
-                        "edition ${edition.id}: application_id must be $baseApplicationId.<id>"
+                    // 一般版本沿用 app.msime.android.<id>；qgb 这种自用版本直接写完整包名。
+                    if (edition.applicationId.startsWith("$baseApplicationId.")) {
+                        applicationIdSuffix = edition.applicationId.removePrefix(baseApplicationId)
+                    } else {
+                        applicationId = edition.applicationId
                     }
-                    applicationIdSuffix = edition.applicationId.removePrefix(baseApplicationId)
                 }
                 // 宿主运行时由 AppEdition 读这几项（javac 直接编译的那部分代码引用不到生成的 BuildConfig，所以经反射读）：版本 id、本版本的输入方案（逗号分隔，顺序同版本表）、默认方案和是否带临时日语。
                 buildConfigField("String", "EDITION", "\"${edition.id}\"")
@@ -236,7 +242,8 @@ android {
     }
 
     packaging {
-        jniLibs.useLegacyPackaging = false
+        // 压缩 .so 进 APK（安装时解压），换取更小的安装包；启动多一次解压代价。
+        jniLibs.useLegacyPackaging = true
     }
 
     // lint 在这里只做 API 级别的门禁：CI 编译完各版本后跑 lintFullRelease，宿主调用了高于 minSdk 的 API 时 NewApi 让它失败。javac 按 compileSdk 编译看不出来，D8 也只补齐其中一部分调用；0.2.0 就这样带上了 Path.of（API 34），Android 9 到 12 的设备准备词库时全部 NoSuchMethodError。其余 lint 检查不在这里把关。各版本只有资源不同，Java 全在 main，lint full 一个版本即可。
@@ -257,7 +264,6 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("androidx.viewpager2:viewpager2:1.1.0")
     implementation("com.google.android.material:material:1.14.0")
-    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
     // Notice bodies on the 设置 tab are simple Markdown. Core only: no HTML plugin, so raw HTML in a notice is never interpreted, and no image loader.
     implementation("io.noties.markwon:core:4.6.2")
     // Google 登录。Credential Manager 是 Google 现在的官方入口，旧的 GoogleSignInClient 已弃用；googleid 提供「通过 Google 登录」按钮用的 GetSignInWithGoogleOption（不是底部弹出一键登录用的 GetGoogleIdOption，见 GoogleSignInFlow），play-services-auth 那件是它在设备上的实现。googleid 1.2.1 依赖 credentials 1.6.0，androidx.credentials 又是一个版本一致的原子组，所以原来写的 1.3.0 实际都解析成 1.6.0；这里直接写解析出来的版本，免得读的人按 1.3.0 去查行为。

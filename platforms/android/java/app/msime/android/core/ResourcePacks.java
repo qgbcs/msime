@@ -234,7 +234,7 @@ public final class ResourcePacks {
     private static void requireInstallerThread(Context context) {
         if (Looper.myLooper() == Looper.getMainLooper())
             throw new IllegalStateException("Resource pack install on the main thread");
-        if (!context.getPackageName().equals(Application.getProcessName()))
+        if (!context.getPackageName().equals(Compat.processName()))
             throw new IllegalStateException("Resource pack install outside the main process");
     }
 

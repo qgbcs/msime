@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.Build;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -52,7 +53,7 @@ public final class TextTrackpadMagnifier {
         int safeTop = Math.max(0, visible.top) + margin;
         if (insets != null) {
             safeTop = Math.max(safeTop, WindowLayout.systemBars(insets).top + margin);
-            if (insets.getDisplayCutout() != null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && insets.getDisplayCutout() != null)
                 safeTop = Math.max(safeTop, insets.getDisplayCutout().getSafeInsetTop() + margin);
         }
         if (width <= 0 || screenHeight <= height) return;

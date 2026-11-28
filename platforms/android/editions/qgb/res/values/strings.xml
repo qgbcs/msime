@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- qgb 版本的产品名，覆盖主资源里 full 的「水杉输入法」：启动器、应用信息、系统输入法列表和键盘切换器里显示的都是它。 -->
+    <string name="app_name">ms输入法</string>
+    <string name="tryout_body">点下面的输入框就能调出 ms输入法。试试你的皮肤、输入方案和模糊音；这里打的字只留在这一页，不会被读取或保存。</string>
+    <string name="tryout_switch_ime">当前不是 ms输入法？点此切换</string>
+</resources>

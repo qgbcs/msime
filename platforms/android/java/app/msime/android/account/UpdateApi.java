@@ -2,6 +2,7 @@ package app.msime.android;
 
 import android.content.Context;
 import android.content.pm.PackageInfo;
+import android.os.Build;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
@@ -26,6 +27,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
+import androidx.annotation.RequiresApi;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -449,20 +451,32 @@ public final class UpdateApi {
      */
     public static void verifyArchive(Context context, File apk) throws Failure {
         PackageManager manager = context.getPackageManager();
-        PackageInfo archive = manager.getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+        int flags = PackageManager.GET_SIGNATURES;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) flags = signingCertificatesFlag();
+        PackageInfo archive = manager.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
         PackageInfo installed;
         try {
-            installed = manager.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+            installed = manager.getPackageInfo(context.getPackageName(), flags);
         } catch (PackageManager.NameNotFoundException missing) {
             throw new Failure("读不到当前安装的版本", missing);
         }
         if (archive == null) throw new Failure("安装包无法解析，已删除");
         if (!context.getPackageName().equals(archive.packageName)) throw new Failure("安装包不是这个应用的");
-        if (archive.getLongVersionCode() <= installed.getLongVersionCode()) throw new Failure("安装包不比当前版本新");
-        if (!sameSigner(archive.signingInfo, installed.signingInfo)) throw new Failure("安装包的签名与当前版本不一致，已删除");
+        if (Compat.versionCode(archive) <= Compat.versionCode(installed)) throw new Failure("安装包不比当前版本新");
+        boolean signed;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) signed = sameSigner(archive.signingInfo, installed.signingInfo);
+        else signed = sameSignerLegacy(archive.signatures, installed.signatures);
+        if (!signed) throw new Failure("安装包的签名与当前版本不一致，已删除");
+    }
+
+    /** API 28 起的签名信息标志；调用点已按 SDK_INT 守卫。 */
+    @RequiresApi(Build.VERSION_CODES.P)
+    private static int signingCertificatesFlag() {
+        return PackageManager.GET_SIGNING_CERTIFICATES;
     }
 
     /** 签名比较：多签名的包要求签名集合完全相同，单签名的包要求新包的证书历史里有当前证书。 */
+    @RequiresApi(Build.VERSION_CODES.P)
     static boolean sameSigner(SigningInfo archive, SigningInfo installed) {
         if (archive == null || installed == null) return false;
         Set<String> current = fingerprints(installed.hasMultipleSigners()
@@ -479,6 +493,13 @@ public final class UpdateApi {
             if (!history.contains(DigestPolicy.hex(sha256().digest(signature.toByteArray())))) return false;
         }
         return true;
+    }
+
+    /** API 28 以前的签名比较：旧系统没有密钥轮换，要求签名集合完全相同。 */
+    private static boolean sameSignerLegacy(Signature[] archive, Signature[] installed) {
+        if (archive == null || installed == null || installed.length == 0) return false;
+        Set<String> current = fingerprints(installed);
+        return !current.isEmpty() && current.equals(fingerprints(archive));
     }
 
     private static Set<String> fingerprints(Signature[] signatures) {

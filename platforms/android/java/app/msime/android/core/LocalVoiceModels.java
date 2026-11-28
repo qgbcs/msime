@@ -129,7 +129,7 @@ public final class LocalVoiceModels {
     private static void requireInstallerThread(Context context) {
         if (Looper.myLooper() == Looper.getMainLooper())
             throw new IllegalStateException("Local voice model install on the main thread");
-        if (!context.getPackageName().equals(Application.getProcessName()))
+        if (!context.getPackageName().equals(Compat.processName()))
             throw new IllegalStateException("Local voice model install outside the main process");
     }
 

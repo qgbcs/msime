@@ -1,6 +1,8 @@
 package app.msime.android;
 
 import android.app.Application;
+
+import app.msime.android.Compat;
 import android.content.Context;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -58,7 +60,7 @@ public final class RustCloudSync {
             } catch (IOException unavailable) {
                 return;
             }
-            if (AccountSessionRoutingPolicy.ownsSession(Application.getProcessName(), application.getPackageName())) {
+            if (AccountSessionRoutingPolicy.ownsSession(Compat.processName(), application.getPackageName())) {
                 try {
                     DictionarySnapshotQueue.importAndroidV1(queue);
                 } catch (DictionarySnapshotQueue.Failure unreadable) {

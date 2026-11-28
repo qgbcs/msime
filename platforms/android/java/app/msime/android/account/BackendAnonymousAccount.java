@@ -1,6 +1,8 @@
 package app.msime.android;
 
 import android.app.Application;
+
+import app.msime.android.Compat;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
@@ -50,7 +52,7 @@ final class BackendAnonymousAccount {
     /** 登录的优先、否则匿名账号的令牌；`rejectedToken` 是服务端刚拒绝的令牌，给了就强制刷新。还没有匿名会话时先注册（受 Retry-After 约束）。 */
     String accessToken(String rejectedToken) throws Exception {
         if (!AccountSessionRoutingPolicy.ownsSession(
-                Application.getProcessName(), application.getPackageName())) {
+                Compat.processName(), application.getPackageName())) {
             return ownerToken(rejectedToken);
         }
         try {
@@ -92,7 +94,7 @@ final class BackendAnonymousAccount {
      * <p>An expired saved session is enough: registration has happened, and the first request that needs a token refreshes it. 服务端限流时记下 Retry-After，到点之前不再去注册。只在主进程里做。
      */
     void ensureRegistered() throws Exception {
-        if (!AccountSessionRoutingPolicy.ownsSession(Application.getProcessName(), application.getPackageName()))
+        if (!AccountSessionRoutingPolicy.ownsSession(Compat.processName(), application.getPackageName()))
             throw new IllegalStateException("account session owner");
         synchronized (LOCK) {
             long now = System.currentTimeMillis();

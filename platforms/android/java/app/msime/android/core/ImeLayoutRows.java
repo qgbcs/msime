@@ -1421,7 +1421,7 @@ final class ImeLayoutRows {
         android.view.WindowInsets insets = view.getRootWindowInsets();
         if (insets != null) {
             top = Math.max(top, WindowLayout.systemBars(insets).top);
-            if (insets.getDisplayCutout() != null) top = Math.max(top, insets.getDisplayCutout().getSafeInsetTop());
+            top = Math.max(top, Compat.cutoutSafeInsetTop(insets));
         }
         return top;
     }

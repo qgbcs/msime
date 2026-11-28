@@ -16,7 +16,7 @@ public final class AppVersionPolicy {
     /** 查询当前安装包清单里的版本。 */
     public static Version current(Context context) throws PackageManager.NameNotFoundException {
         PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
-        return new Version(info.versionName, info.getLongVersionCode());
+        return new Version(info.versionName, Compat.versionCode(info));
     }
 
     /** 返回清单里的原始版本名，并保留当前包查询失败的异常语义。 */

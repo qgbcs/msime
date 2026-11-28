@@ -275,6 +275,7 @@ impl Edition {
             "tibetan" => Some(include_str!(
                 "../../../resources/editions/tibetan.lock.json"
             )),
+            "qgb" => Some(include_str!("../../../resources/editions/qgb.lock.json")),
             _ => None,
         }
     }

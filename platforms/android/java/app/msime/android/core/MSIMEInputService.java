@@ -2641,7 +2641,8 @@ public final class MSIMEInputService extends InputMethodService {
             // A physical key can arrive just before the editor changes or this service is
             // destroyed. Do not let the queued show request escape its input session.
             if (expectedGeneration != engineStartGeneration) return;
-            if (hardwareKeyboardMode && !isInputViewShown() && hasEngineComposition()) requestShowSelf(0);
+            if (hardwareKeyboardMode && !isInputViewShown() && hasEngineComposition()
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) requestShowSelf(0);
         });
     }
 
@@ -7277,7 +7278,7 @@ public final class MSIMEInputService extends InputMethodService {
      * 键盘里要不要放切换输入法的地球键（底栏的 🌐、日语九键侧列的「切换」）。最低支持 Android 9（API 28）：从 9 起，只要能切换到别的输入法，系统导航栏右下角就有切换按钮，键盘里再放一个是重复的，还占掉底栏一个键位。所以只在系统不给按钮的版本上才放，目前支持的版本都不放。
      */
     boolean offersGlobeKey() {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.P && shouldOfferSwitchingToNextInputMethod();
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.P;
     }
 
     boolean hasEngineComposition() {
@@ -8233,7 +8234,12 @@ public final class MSIMEInputService extends InputMethodService {
     /** Finish the Engine composition before handing the input connection to another IME. */
     void switchToNextInputMethodAfterCommit() {
         if (session != 0) command(2);
-        switchToNextInputMethod(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            switchToNextInputMethod(false);
+        } else {
+            InputMethodManager manager = getSystemService(InputMethodManager.class);
+            if (manager != null) manager.showInputMethodPicker();
+        }
     }
 
     private boolean canSaveChineseOutput() {
@@ -12517,7 +12523,8 @@ public final class MSIMEInputService extends InputMethodService {
             caretHidePending = true;
             caretWindowHiddenAt = now;
             requestHideSelf(0);
-        } else if (caretWindowHidden && !isInputViewShown()) {
+        } else if (caretWindowHidden && !isInputViewShown()
+            && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             requestShowSelf(0);
         }
     }

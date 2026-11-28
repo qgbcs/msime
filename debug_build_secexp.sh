@@ -65,8 +65,8 @@ SIGN_SECEXP="${SIGN_SECEXP:-}"
 if [[ -z "$SIGN_KEYSTORE" && -z "$SIGN_PEM" && -z "$SIGN_SECEXP" ]]; then
     SIGN_SECEXP=1
 fi
-# 确定性签名的 minSdk（v3 签名块声明），与仓库 minSdk 一致。
-SIGN_MIN_SDK="${SIGN_MIN_SDK:-28}"
+# 确定性签名的 minSdk（v3 签名块声明），与仓库 minSdk 一致。27 时只写 v2 签名块。
+SIGN_MIN_SDK="${SIGN_MIN_SDK:-27}"
 # ============================================================
 
 export PATH="$HOME/.cargo/bin:$PATH"

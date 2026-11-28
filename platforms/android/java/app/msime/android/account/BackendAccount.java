@@ -1,6 +1,8 @@
 package app.msime.android;
 
 import android.app.Application;
+
+import app.msime.android.Compat;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
@@ -94,9 +96,9 @@ public final class BackendAccount {
      * <p>主进程里会话由 Rust 持有（{@link AccountStore}）；其他进程（`:ime` 键盘）的令牌经 {@link AccountSessionProvider} 从主进程来，所以只有一个进程会花掉刷新令牌。登录和退出只在主进程里做。
      */
     public BackendAccount(Context context) {
-        this(AccountSessionRoutingPolicy.ownsSession(Application.getProcessName(), context.getPackageName())
+        this(AccountSessionRoutingPolicy.ownsSession(Compat.processName(), context.getPackageName())
                 ? rustSessions(context) : sessionOwner(context), BackendAccount::httpExchange,
-            AccountSessionRoutingPolicy.ownsSession(Application.getProcessName(), context.getPackageName()));
+            AccountSessionRoutingPolicy.ownsSession(Compat.processName(), context.getPackageName()));
     }
 
     /** 本进程自己持有的会话，不论是哪个进程；只有主进程里的 {@link AccountSessionProvider} 用它。 */

@@ -10,6 +10,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -379,8 +380,10 @@ final class ImeStyler {
     private void applyShadow(View view, KeyboardSkin target) {
         int shadowAlpha = (int) Math.round(255 * target.shadowOpacity());
         int shadowColor = ColorPolicy.withAlpha(Color.BLACK, shadowAlpha);
-        view.setOutlineAmbientShadowColor(shadowColor);
-        view.setOutlineSpotShadowColor(shadowColor);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            view.setOutlineAmbientShadowColor(shadowColor);
+            view.setOutlineSpotShadowColor(shadowColor);
+        }
         ViewPolicy.setElevation(view, target.shadowOpacity() > 0
             ? s.pixels(BoundsPolicy.bounded(target.shadowRadius() + target.shadowOffset(),
                 1d, Double.MAX_VALUE)) : 0);

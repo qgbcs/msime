@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 设计稿 Android 一栏的组件样式与文字样式。颜色一律读主题属性，季节叠加层换掉主题里的角色，这些样式就跟着换色。只用 Material 1.12.0 已有的属性：Tauri 合包编译同一份 res，依赖的是 1.12.0。 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- ==== 形状 ==== -->
     <style name="ShapeAppearance.MSIME.Pill" parent="">
         <item name="cornerFamily">rounded</item>
@@ -30,15 +30,15 @@
     <!-- 大标题：设置 / 社区 / 统计 / 我的，以及详情页标题。 -->
     <style name="TextAppearance.MSIME.PageTitle" parent="TextAppearance.Material3.HeadlineMedium">
         <item name="android:textSize">@dimen/ms_text_page_title</item>
-        <item name="android:textFontWeight">400</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">400</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
-        <item name="android:lineHeight">35sp</item>
+        <item name="android:lineHeight" tools:ignore="NewApi">35sp</item>
     </style>
 
     <!-- 滚动后收起的顶栏标题。 -->
     <style name="TextAppearance.MSIME.AppBarTitle" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:textSize">@dimen/ms_text_app_bar_title</item>
-        <item name="android:textFontWeight">400</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">400</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
@@ -46,35 +46,35 @@
     <style name="TextAppearance.MSIME.CardTitle" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:textSize">@dimen/ms_text_card_title</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textFontWeight">600</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">600</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
     <!-- 列表行标题。 -->
     <style name="TextAppearance.MSIME.Body" parent="TextAppearance.Material3.BodyLarge">
         <item name="android:textSize">@dimen/ms_text_body</item>
-        <item name="android:textFontWeight">400</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">400</item>
         <item name="android:textColor">?attr/colorOnSurface</item>
     </style>
 
     <!-- 行副标题、行右侧的值。 -->
     <style name="TextAppearance.MSIME.Supporting" parent="TextAppearance.Material3.BodyMedium">
         <item name="android:textSize">@dimen/ms_text_supporting</item>
-        <item name="android:textFontWeight">400</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">400</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
 
     <!-- 组标题（语言与方案、中文、我的内容）：14sp、500、accent。 -->
     <style name="TextAppearance.MSIME.GroupTitle" parent="TextAppearance.Material3.TitleSmall">
         <item name="android:textSize">@dimen/ms_text_supporting</item>
-        <item name="android:textFontWeight">500</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">500</item>
         <item name="android:textColor">?attr/colorPrimary</item>
     </style>
 
     <!-- 状态行、滑块数值、分段选项。 -->
     <style name="TextAppearance.MSIME.Label" parent="TextAppearance.Material3.LabelLarge">
         <item name="android:textSize">@dimen/ms_text_label</item>
-        <item name="android:textFontWeight">400</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">400</item>
         <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
     </style>
 
@@ -82,19 +82,19 @@
     <style name="TextAppearance.MSIME.Button" parent="TextAppearance.Material3.LabelLarge">
         <item name="android:textSize">@dimen/ms_text_button</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textFontWeight">600</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">600</item>
     </style>
 
     <!-- 底部导航标签：12sp，未选中 500，选中 600 并用主文字色（颜色由 res/color/nav_item.xml 给）。 -->
     <style name="TextAppearance.MSIME.NavLabel" parent="TextAppearance.Material3.LabelMedium">
         <item name="android:textSize">@dimen/ms_text_caption</item>
         <item name="android:textStyle">normal</item>
-        <item name="android:textFontWeight">500</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">500</item>
     </style>
 
     <style name="TextAppearance.MSIME.NavLabel.Active">
         <item name="android:textStyle">bold</item>
-        <item name="android:textFontWeight">600</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">600</item>
     </style>
 
     <!-- ==== 底部导航：80dp、andCard 底、选中图标背后 64×32 的 accentSoft 药丸、图标 22dp ==== -->
@@ -209,7 +209,7 @@
         <item name="android:paddingEnd">@dimen/ms_chip_padding_horizontal</item>
         <item name="android:textSize">@dimen/ms_text_caption</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:textFontWeight">600</item>
+        <item name="android:textFontWeight" tools:ignore="NewApi">600</item>
     </style>
 
     <!-- ==== bottom sheet 与对话框 ==== -->

@@ -11,6 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.core.view.ViewCompat;
 
 /** 挂在输入法透明窗口内的全文预览；不取得编辑器焦点，不把正文写入输入框。 */
 final class ClipboardTextPreview {
@@ -62,7 +63,7 @@ final class ClipboardTextPreview {
 
         LinearLayout panel = new LinearLayout(service);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setAccessibilityPaneTitle("剪贴板全文预览");
+        ViewCompat.setAccessibilityPaneTitle(panel, "剪贴板全文预览");
         panel.setPadding(gap, gap, gap, gap);
         panel.setBackground(DrawablePolicy.rounded(
             Color.parseColor(service.skin.background()), service.pixels(12)));

@@ -13,6 +13,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
 import android.util.LruCache;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -346,6 +347,18 @@ final class ImeStickers {
 
     /** 按 `edge` 等比解码一张贴纸（不放大），软件位图：既要画进键盘，也要能编码成 PNG。 */
     private Bitmap decode(StickerPackModel.Sticker sticker, int edge) throws IOException {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            Bitmap source;
+            try (InputStream input = s.getAssets().open(StickerPackModel.assetPath(sticker))) {
+                source = BitmapFactory.decodeStream(input);
+            }
+            if (source == null) throw new IOException("sticker not decoded");
+            int[] size = StickerPackModel.fit(source.getWidth(), source.getHeight(), edge);
+            if (size[0] == source.getWidth() && size[1] == source.getHeight()) return source;
+            Bitmap scaled = Bitmap.createScaledBitmap(source, size[0], size[1], true);
+            if (scaled != source) source.recycle();
+            return scaled;
+        }
         ImageDecoder.Source source = ImageDecoder.createSource(s.getAssets(), StickerPackModel.assetPath(sticker));
         return ImageDecoder.decodeBitmap(source, (decoder, info, ignored) -> {
             decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);

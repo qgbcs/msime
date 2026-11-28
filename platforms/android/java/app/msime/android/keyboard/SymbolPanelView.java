@@ -19,6 +19,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.core.view.ViewCompat;
 import java.util.List;
 
 /** 分类符号面板：全宽网格上下滚动，底栏分类左右滚动，顶部整行返回、右下删除。目录分类从 Engine 分页读，滚到底再读下一页。 */
@@ -380,7 +381,7 @@ public final class SymbolPanelView extends LinearLayout {
             header.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             header.setPadding(DimensionPolicy.pixels(getContext(), 8), 0, 0, 0);
             header.setContentDescription("偏旁分组 " + stroke + "画");
-            header.setAccessibilityHeading(true);
+            ViewCompat.setAccessibilityHeading(header, true);
             GridLayout.LayoutParams params = new GridLayout.LayoutParams(GridLayout.spec(row++),
                 GridLayout.spec(0, category.columns(), GridLayout.FILL, 1f));
             params.width = 0;

@@ -19,8 +19,8 @@ verify_flags=()
 native_flags=()
 if [ "$omit_on_demand" = 1 ]; then
   case "$edition" in
-    full|pinyin) ;;
-    *) echo "MSIME_ANDROID_OMIT_ON_DEMAND=1 applies to the full and pinyin editions only, not $edition" >&2; exit 1 ;;
+    full|pinyin|qgb) ;;
+    *) echo "MSIME_ANDROID_OMIT_ON_DEMAND=1 applies to the full, pinyin and qgb editions only, not $edition" >&2; exit 1 ;;
   esac
   if [ "${MSIME_REQUIRE_LANGUAGE_DICTIONARIES:-0}" = 1 ]; then
     echo "MSIME_REQUIRE_LANGUAGE_DICTIONARIES=1 contradicts MSIME_ANDROID_OMIT_ON_DEMAND=1, which leaves the language dictionaries to download on demand" >&2

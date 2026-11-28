@@ -95,7 +95,7 @@ public final class SyncSignals {
     public static SyncSwitch.Binding binding(Context context) {
         Context application = context.getApplicationContext();
         if (AccountSessionRoutingPolicy.ownsSession(
-                Application.getProcessName(), application.getPackageName())) {
+                Compat.processName(), application.getPackageName())) {
             return SyncSwitch.bindingSnapshot(application);
         }
         try {

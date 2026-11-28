@@ -130,8 +130,8 @@ final class ImeOperationNotice {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int top = Math.max(0, frame.top);
         WindowInsets insets = root.getRootWindowInsets();
-        if (insets != null && insets.getDisplayCutout() != null)
-            top = Math.max(top, insets.getDisplayCutout().getSafeInsetTop());
+        if (insets != null)
+            top = Math.max(top, Compat.cutoutSafeInsetTop(insets));
         if (Build.VERSION.SDK_INT < 30) {
             // Android 9 会裁剪输入法父窗口外的子窗口；旧版 Toast 仍支持顶部定位。
             legacyToast = new Toast(s);

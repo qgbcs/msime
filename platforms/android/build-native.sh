@@ -30,7 +30,10 @@ case $(uname -s) in
   *) echo "Use this build script on macOS or Linux" >&2; exit 1 ;;
 esac
 toolchain="$ndk/toolchains/llvm/prebuilt/$host_tag"
-compiler="$toolchain/bin/${compiler_target}28-clang"
+# 目标 API 级别，与 Gradle 的 minSdk 一致（qgb 版要能装到 Android 8.1，即 API 27）。
+# 低于 28 时不再压 RELR，见下面 RUSTFLAGS 的说明。
+min_sdk=${MSIME_ANDROID_MIN_SDK:-27}
+compiler="$toolchain/bin/${compiler_target}${min_sdk}-clang"
 # 旧 worktree 的库不能作为本次构建的回退输入。先清空 ABI 目录，任何中途失败都会让
 # 随后的 Gradle 校验明确报缺产物，而不是继续把旧 JNI 库打进 APK。
 output="$repo_root/target/android/jniLibs/$abi"
@@ -51,12 +54,19 @@ ort_library_sha=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]
 if [ -d "$repo_root/target/android-cargo/$rust_target" ] && [ "$(cat "$ort_stamp" 2>/dev/null)" != "$ort_library_sha" ]; then
   CARGO_TARGET_DIR="$repo_root/target/android-cargo" cargo clean -p ort-sys --target "$rust_target" --release
 fi
-# 相对重定位压成 RELR（--pack-dyn-relocs=relr）：libmsime_host_api.so 有五万多条 R_*_RELATIVE，按 RELA 每条 24 字节占了约 1.27 MB，压成位图后只剩几十 KB，加载时由系统链接器照样逐条重定位，行为不变（GitHub 瘦包贴着体积上限，见 #10810）。必须带 --use-android-relr-tags：标准的 DT_RELR 要 API 30 的链接器才认，minSdk 28 的 Android 9、10 只认 API 28 起支持的 DT_ANDROID_RELR，用标准标签的库在那两个版本上加载失败；verify-native.sh 核对的就是这一点。
+# 相对重定位压成 RELR（--pack-dyn-relocs=relr）：libmsime_host_api.so 有五万多条 R_*_RELATIVE，按 RELA 每条 24 字节占了约 1.27 MB，压成位图后只剩几十 KB，加载时由系统链接器照样逐条重定位，行为不变（GitHub 瘦包贴着体积上限，见 #10810）。必须带 --use-android-relr-tags：标准的 DT_RELR 要 API 30 的链接器才认，minSdk 28 的 Android 9、10 只认 API 28 起支持的 DT_ANDROID_RELR，用标准标签的库在那两个版本上加载失败；verify-native.sh 核对的就是这一点。minSdk 27 的构建不压 RELR：DT_ANDROID_RELR 要 API 28 的链接器才认，Android 8.1 上整个库加载失败；退回逐条 RELA 后库和 APK 各多约 1.2 MB。
+relr_flags=""
+# 基础链接参数单独成行：scripts/test-android-crash-symbols.py 会从本文件抽取第一条 RUSTFLAGS 赋值作为合成库的编译参数，
+# 这里不能写成变量拼接的形式（注释里也不要写出带引号的赋值），否则解析到的是字面量。
+RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,--build-id=sha1"
+if (( min_sdk >= 28 )); then
+  relr_flags="-C link-arg=-Wl,--pack-dyn-relocs=relr -C link-arg=-Wl,--use-android-relr-tags"
+fi
 env "CC_${rust_target//-/_}=$compiler" "CXX_${rust_target//-/_}=$compiler++" \
   "AR_${rust_target//-/_}=$toolchain/bin/llvm-ar" "$cargo_linker=$compiler" \
   CARGO_TARGET_DIR="$repo_root/target/android-cargo" \
   CARGO_PROFILE_RELEASE_DEBUG=line-tables-only CARGO_PROFILE_RELEASE_STRIP=none \
-  RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,--build-id=sha1 -C link-arg=-Wl,--pack-dyn-relocs=relr -C link-arg=-Wl,--use-android-relr-tags" \
+  RUSTFLAGS="$RUSTFLAGS $relr_flags" \
   ORT_LIB_LOCATION="$ort_location" \
   cargo build -p msime-host-api --features onnx-rerank --target "$rust_target" --release --locked
 mkdir -p "$repo_root/target/android-cargo"
@@ -78,7 +88,7 @@ fi
   platforms/android/native/client_jni.cpp platforms/android/native/JniCallbacks.cpp platforms/common/CrashRecorder.cpp shared/voice/LocalAsr.cpp \
   -Icrates/host-api/include -Ishared -Ishared/voice/third_party -I"$deps/$triplet/include" \
   -L"$output" -lmsime_host_api -ldl -llog -o "$output/libmsime_android.so"
-bash platforms/android/verify-native.sh "$toolchain/bin/llvm-readelf" "$output" "$abi"
+bash platforms/android/verify-native.sh "$toolchain/bin/llvm-readelf" "$output" "$abi" "$min_sdk"
 notices="$repo_root/target/android/notices/$abi"
 mkdir -p "$notices"
 for copyright_file in "$deps/$triplet"/share/*/copyright; do

@@ -2,6 +2,7 @@ package app.msime.android;
 
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 
@@ -43,8 +44,10 @@ final class CandidateStripSizing {
             annotation.append(sample);
         }
         CharSequence label = service.candidateLabel("", sample, annotation.toString(), true);
-        measuredHeight = StaticLayout.Builder.obtain(label, 0, label.length(), textPaint, service.pixels(4000))
-            .setIncludePad(false).setUseLineSpacingFromFallbacks(true).build().getHeight();
+        StaticLayout.Builder builder = StaticLayout.Builder
+            .obtain(label, 0, label.length(), textPaint, service.pixels(4000)).setIncludePad(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) builder.setUseLineSpacingFromFallbacks(true);
+        measuredHeight = builder.build().getHeight();
         measuredTypeface = typeface;
         measuredSize = size;
         measuredRows = glossRows;

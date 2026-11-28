@@ -1,0 +1,4 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android" android:settingsActivity="app.msime.android.home.HomeActivity" android:supportsSwitchingToNextInputMethod="true" android:supportsInlineSuggestions="true">
+    <!-- qgb 版本不带手写，不声明 supportsStylusHandwriting；子类型标签用本版本应用名，几个版本并存时在键盘切换器里能区分。 -->
+    <subtype android:label="@string/app_name" android:imeSubtypeLocale="zh_CN" android:imeSubtypeMode="keyboard" />
+</input-method>

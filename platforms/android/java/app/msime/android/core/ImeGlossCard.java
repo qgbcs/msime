@@ -11,6 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import app.msime.android.core.InputViewValuePolicy;
+import androidx.core.view.ViewCompat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +65,7 @@ final class ImeGlossCard {
     void build(FrameLayout surface) {
         root = LayoutPolicy.column(s);
         root.setContentDescription("释义卡片");
-        root.setAccessibilityPaneTitle(CandidateGlossCardModel.TITLE);
+        ViewCompat.setAccessibilityPaneTitle(root, CandidateGlossCardModel.TITLE);
         int padding = s.pixels(10);
         ViewPolicy.setPadding(root, padding, s.pixels(6), padding, s.pixels(8));
         // 空白处的触摸不能穿到下面的键上。
@@ -317,7 +318,7 @@ final class ImeGlossCard {
         TextView title = ViewPolicy.textLabel(s, CandidateGlossCardModel.TITLE, 13);
         KeyboardTypographyPolicy.setKeyTextSize(title, 13);
         title.setAlpha(0.7f);
-        title.setAccessibilityHeading(true);
+        ViewCompat.setAccessibilityHeading(title, true);
         header.addView(title, LayoutPolicy.weightedWrapParams(1));
         Button close = actionButton(CandidateGlossCardModel.CLOSE, KeyboardKeyRole.GLYPH, this::close);
         close.setContentDescription(CandidateGlossCardModel.CLOSE_DESCRIPTION);

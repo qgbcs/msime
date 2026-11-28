@@ -1,6 +1,8 @@
 package app.msime.android;
 
 import android.app.Application;
+
+import app.msime.android.Compat;
 import android.content.Context;
 import android.os.Build;
 import org.json.JSONException;
@@ -55,7 +57,7 @@ public final class AccountStore {
     static long id(Context context) throws Failure {
         synchronized (LOCK) {
             if (registered > 0) return registered;
-            return register(context, Application.getProcessName());
+            return register(context, Compat.processName());
         }
     }
 

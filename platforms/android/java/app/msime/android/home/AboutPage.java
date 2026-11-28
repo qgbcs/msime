@@ -192,7 +192,10 @@ public final class AboutPage extends DetailPage {
 
         TextView name = ViewPolicy.styledLabel(context, getString(R.string.app_name), 22, 700, ThemeColorPolicy.text(context));
         ViewPolicy.setCentered(name);
-        name.setAccessibilityHeading(true);
+        // setAccessibilityHeading 是 API 28 才有的；Android 8.1（API 27）上跳过这个语义标记。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            name.setAccessibilityHeading(true);
+        }
         LinearLayout.LayoutParams nameParams = LayoutPolicy.wrapParams();
         nameParams.topMargin = DimensionPolicy.pixels(context, 18);
         header.addView(name, nameParams);

@@ -604,12 +604,13 @@ def _format_build_time(raw: str | None) -> bytes:
 
 
 def _build_signing_block(
-    v2_value: bytes, v3_value: bytes, build_time: bytes
+    v2_value: bytes, v3_value: bytes | None, build_time: bytes
 ) -> bytes:
     """构造函数签名块。
 
     时间戳写入自定义 ID 的 pair（长度固定 48 字节），它位于签名块内、
     不在 v2/v3 摘要覆盖范围，因此改时间只改这些字节，签名值完全不变。
+    v3_value 为 None 时只写 v2（minSdk 低于 28 的构建，v3 从 API 28 起才生效）。
     """
     pairs = b""
     for block_id, value in (
@@ -617,6 +618,8 @@ def _build_signing_block(
         (V3_BLOCK_ID, v3_value),
         (SIGNING_BLOCK_TIME_ID, build_time),
     ):
+        if value is None:
+            continue
         pairs += struct.pack("<Q", 4 + len(value))
         pairs += struct.pack("<I", block_id)
         pairs += value
@@ -650,7 +653,7 @@ def sign_apk_deterministic(
     min_sdk: int = 24,
     build_time: str | None = None,
 ) -> Path:
-    """对未签名 APK 写入确定性 v2+v3 签名块，返回输出路径。
+    """对未签名 APK 写入确定性 v2 签名块（minSdk 28 起再加 v3），返回输出路径。
 
     build_time 写入签名块内的自定义 pair；缺省取当前本地时间。
     时间戳不进 v2/v3 摘要，改时间不影响签名值（整包仅时间字节不同）。
@@ -677,7 +680,10 @@ def sign_apk_deterministic(
     v2_value, v3_value = _build_signer_values(
         private_key, cert_der, digest, min_sdk
     )
-    block = _build_signing_block(v2_value, v3_value, _format_build_time(build_time))
+    # v3 签名块从 API 28 起才被系统读取，minSdk 27 的包装上它没有意义，只写 v2。
+    block = _build_signing_block(
+        v2_value, v3_value if min_sdk >= 28 else None, _format_build_time(build_time)
+    )
 
     # 写回：条目区 + 签名块 + 中央目录 + EOCD（CD 偏移加上块长度）
     struct.pack_into("<I", eocd, 16, cd_off + len(block))

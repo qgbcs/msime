@@ -1,6 +1,7 @@
 package app.msime.android;
 
 import android.content.Context;
+import android.os.Build;
 import android.content.res.ColorStateList;
 import android.graphics.Paint;
 import android.graphics.Color;
@@ -19,6 +20,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.core.view.ViewCompat;
 import java.util.function.Consumer;
 import android.widget.PopupWindow;
 
@@ -83,7 +85,7 @@ public final class ViewPolicy {
     public static TextView headingLabel(Context context, CharSequence text, float sizeSp,
                                         int color) {
         TextView view = label(context, text, sizeSp, color);
-        view.setAccessibilityHeading(true);
+        ViewCompat.setAccessibilityHeading(view, true);
         return view;
     }
 
@@ -92,7 +94,7 @@ public final class ViewPolicy {
                                         int weight, int color) {
         TextView view = newTextView(context, text);
         style(view, sizeSp, weight, color);
-        view.setAccessibilityHeading(true);
+        ViewCompat.setAccessibilityHeading(view, true);
         return view;
     }
 
@@ -583,7 +585,13 @@ public final class ViewPolicy {
 
     /** Apply a default-family typeface with the supplied numeric weight. */
     public static void setTypefaceWeight(TextView view, int weight) {
-        view.setTypeface(Typeface.create(Typeface.DEFAULT, weight, false));
+        // Typeface.create(Typeface, int weight, boolean italic) 是 API 28 才有的；Android 8.1（API 27）
+        // 上用粗体/常规近似，不抛 NoSuchMethodError。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            view.setTypeface(Typeface.create(Typeface.DEFAULT, weight, false));
+            return;
+        }
+        view.setTypeface(Typeface.create(Typeface.DEFAULT, weight >= 600 ? Typeface.BOLD : Typeface.NORMAL));
     }
 
     /** Set a text view's size in scalable pixels. */
