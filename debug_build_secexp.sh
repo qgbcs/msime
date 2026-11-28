@@ -22,8 +22,8 @@ fi
 MSIME_EDITION="${MSIME_EDITION:-full}"
 # ABI 列表（空格或逗号分隔），默认 arm64-v8a；模拟器可加 x86_64。
 BUILD_ABIS="${BUILD_ABIS:-arm64-v8a}"
-# 1 = 打发布用的瘦包（按需下载词典/语音运行库，仅 full 与 pinyin 可用）。
-OMIT_ON_DEMAND="${MSIME_ANDROID_OMIT_ON_DEMAND:-0}"
+# 1 = 打发布用的瘦包（按需下载词典/语音运行库，仅 full 与 pinyin 可用）；默认 1。
+OMIT_ON_DEMAND="${MSIME_ANDROID_OMIT_ON_DEMAND:-1}"
 # 产物目录。
 OUT_DIR="${OUT_DIR:-$PROJECT_DIR/out}"
 # 1 = 缺少 Rust 目标、vcpkg、NDK 时自动用仓库自带脚本补齐；0 = 只检查并报错。

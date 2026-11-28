@@ -78,3 +78,4 @@ tasks/
 # 本地构建产物（debug_build_secexp.sh 的 OUT_DIR，会重新生成）
 /out/
 /out-qgb/
+/out-default/

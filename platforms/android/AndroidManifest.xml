@@ -16,13 +16,15 @@
     <!-- 按需资源包（日文词典、语言词库、离线释义、本地语音运行库）在用户点下载后由前台服务下载，带进度通知；按流量计费的网络先确认大小，所以要读网络状态。 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- 远程 RPC 的主进程前台服务；specialUse 不受 Android 15 对 BOOT_COMPLETED 的类型限制。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-sdk android:minSdkVersion="27" android:targetSdkVersion="36" />
     <!-- 系统语音识别：SpeechRecognizer 绑定的是 RecognitionService。Android 11 起包可见性收紧，只声明 RECOGNIZE_SPEECH 时，识别服务和识别界面不在同一个包的设备上会被判为没有识别服务。https 的 VIEW 查询给拍照识字设置的「下载地址」用：不声明时 queryIntentActivities 在 Android 11 起总是返回空，会把装了浏览器的设备也判为无法打开。 -->
     <queries><intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent><intent><action android:name="android.speech.RecognitionService" /></intent><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent><intent><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="https" /></intent></queries>
     <!-- 明文 http 只给 AI 辅助的本机、局域网接口用，原因和边界见 res/xml/network_security_config.xml。 -->
     <!-- application 上显式关掉预测式返回：targetSdk 36 起不写就默认打开，而 :ime 进程里的输入法服务靠 KEYCODE_BACK 收起面板。 -->
-    <application android:theme="@style/Theme.MSIME" android:label="@string/app_name" android:icon="@drawable/app_icon_classic" android:roundIcon="@drawable/app_icon_classic_round" android:allowBackup="false" android:supportsRtl="true" android:networkSecurityConfig="@xml/network_security_config" android:enableOnBackInvokedCallback="false">
+    <application android:name=".MSIMEApplication" android:theme="@style/Theme.MSIME" android:label="@string/app_name" android:icon="@drawable/app_icon_classic" android:roundIcon="@drawable/app_icon_classic_round" android:allowBackup="false" android:supportsRtl="true" android:networkSecurityConfig="@xml/network_security_config" android:enableOnBackInvokedCallback="false">
         <!-- 返回手势走 OnBackPressedDispatcher 的预测式返回，只在宿主的 HomeActivity 上打开，覆盖 application 上的关闭。adjustResize 写明而不留给系统猜：「对话」tab 的输入栏和各页的搜索框都按键盘的 inset 让位，平移窗口会把它们顶出屏幕；不带 stateVisible，键盘只在「试用键盘」切到对话 tab 时由页面自己弹出。 -->
         <activity android:name="app.msime.android.home.HomeActivity" android:exported="true" android:enableOnBackInvokedCallback="true" android:windowSoftInputMode="adjustResize">
         </activity>
@@ -60,6 +62,19 @@
         <service android:name="app.msime.android.home.RerankModelJobService" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <!-- 按需资源包下载：只由用户操作启动，跑在主进程（不设 android:process），:ime 进程从不安装资源包。 -->
         <service android:name="app.msime.android.ResourcePackService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- 远程 RPC：只保活主进程，不碰键盘进程。 -->
+        <service android:name="app.msime.android.RpcForegroundService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="remote rpc control channel" />
+        </service>
+        <receiver android:name="app.msime.android.RpcBootReceiver" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
+        <!-- 主进程与 :ime 的唯一通道：不导出、同 uid，键盘没起来时不会被 RPC 拉起。 -->
+        <provider
+            android:name="app.msime.android.rpc.RpcImeProvider"
+            android:authorities="${applicationId}.rpc-ime"
+            android:process=":ime"
+            android:exported="false" />
         <service android:name="app.msime.android.MSIMEInputService" android:process=":ime" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
             <meta-data android:name="android.view.im" android:resource="@xml/method" />

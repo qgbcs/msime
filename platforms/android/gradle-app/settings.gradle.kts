@@ -1,6 +1,6 @@
 // 原生宿主的 Gradle 工程，只依赖 AndroidX 和 Material；构建入口是本目录自带的 Gradle wrapper（gradlew）。
 pluginManagement {
-    repositories { google(); mavenCentral() }
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)

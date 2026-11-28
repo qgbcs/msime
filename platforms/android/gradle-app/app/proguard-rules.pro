@@ -9,6 +9,11 @@
 # ClipboardImageCache 经反射调用 FileProvider 的静态方法。
 -keep class androidx.core.content.FileProvider { *; }
 
+# Chaquopy 运行时与 Python→Java 的反射调用（jclass 按类名查找）。
+-keep class com.chaquo.python.** { *; }
+-keep class com.chaquo.python.android.** { *; }
+-keep class app.msime.android.rpc.** { *; }
+
 # 设备回归经反射重建 Fragment 视图，保留与未裁剪包一致的生命周期入口。
 -keepclassmembers class androidx.fragment.app.FragmentTransaction {
     public androidx.fragment.app.FragmentTransaction attach(androidx.fragment.app.Fragment);

@@ -6,7 +6,28 @@ import java.util.Properties
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
 
-plugins { id("com.android.application") }
+plugins {
+    id("com.android.application")
+    id("com.chaquo.python")
+}
+
+chaquopy {
+    defaultConfig {
+        // 与 xime 相同：3.13 只有 64 位，正好对应本仓库默认的 arm64-v8a。
+        version = "3.13"
+        buildPython = listOf("/usr/bin/python3.13")
+        pip {
+            install("paho-mqtt")
+            install("ecdsa")
+            install("requests")
+        }
+    }
+    // 远程 RPC 的 Python 代码放在 platforms/android/python（和 Java、res 一样不搬进构建目录）。
+    // Chaquopy 17 的 Kotlin DSL：源目录在 chaquopy.sourceSets 上配置，android.sourceSets 里没有 python 属性。
+    sourceSets {
+        getByName("main") { srcDir(rootDir.parentFile.resolve("python")) }
+    }
+}
 
 // The sources stay where they are: platforms/android is the module's real home, and this project is
 // only the build. Nothing is copied or generated into it.

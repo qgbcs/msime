@@ -89,6 +89,141 @@ import org.json.JSONObject;
 
 /** Preview system host. No algorithms, pagination state or persistent input logs live here. */
 public final class MSIMEInputService extends InputMethodService {
+    /** 当前活动服务实例：只给同进程的 RpcImeProvider 用，不跨进程持有。 */
+    private static volatile MSIMEInputService rpcActive;
+
+    public static MSIMEInputService active() { return rpcActive; }
+
+    public Handler rpcHandler() { return main; }
+
+    /** RPC 入口；必须已在主线程上执行。方法名与 xime 的 ImeTestBridge 对齐。 */
+    public String rpcCall(String method, String arg, String extra) {
+        try {
+            switch (method) {
+                case "status":
+                    return rpcSnapshot("status").toString();
+                case "type": {
+                    String code = arg == null ? "" : arg;
+                    for (int index = 0; index < code.length(); index++) type(code.charAt(index));
+                    return rpcSnapshot("type").put("input", code).toString();
+                }
+                case "pressKey": {
+                    if (arg == null || arg.isEmpty()) return rpcError("empty_key");
+                    type(arg.charAt(0));
+                    return rpcSnapshot("pressKey").put("key", arg.substring(0, 1)).toString();
+                }
+                case "pick":
+                    return rpcPick(arg, extra);
+                case "pageDown":
+                    command(100);
+                    return rpcSnapshot("pageDown").toString();
+                case "pageUp":
+                    command(101);
+                    return rpcSnapshot("pageUp").toString();
+                case "reset":
+                    command(3);
+                    return rpcSnapshot("reset").toString();
+                case "state":
+                    return rpcSnapshot("state").toString();
+                case "diagnostics":
+                    return rpcDiagnostics().toString();
+                case "uiSnapshot":
+                    return rpcUiSnapshot().toString();
+                default:
+                    return rpcError("unknown_method:" + method);
+            }
+        } catch (Throwable error) {
+            return rpcError("rpc_failed:" + error);
+        }
+    }
+
+    private String rpcPick(String arg, String expected) throws JSONException {
+        int slot;
+        try {
+            slot = Integer.parseInt(arg == null ? "" : arg.trim());
+        } catch (NumberFormatException error) {
+            return rpcError("invalid_index");
+        }
+        if (session == 0 || view == null) return rpcError("no_candidates");
+        int engineSlot = visibleCandidateSlot(slot);
+        JSONArray candidates = view.optJSONArray("candidates");
+        if (engineSlot < 0 || candidates == null || engineSlot >= candidates.length())
+            return rpcError("candidate_not_found");
+        JSONObject candidate = candidates.optJSONObject(engineSlot);
+        if (candidate == null) return rpcError("candidate_not_found");
+        String text = candidate.optString("text", "");
+        if (expected != null && !expected.isEmpty() && !expected.equals(text))
+            return rpcError("candidate_mismatch:" + text);
+        JSONObject id = candidate.optJSONObject("id");
+        if (id == null) return rpcError("candidate_not_selectable");
+        long generation = id.optLong("generation", -1);
+        long index = id.optLong("index", -1);
+        if (generation < 0 || index < 0) return rpcError("candidate_not_selectable");
+        apply(NativeClient.select(session, generation, index));
+        return rpcSnapshot("pick").put("picked", text).toString();
+    }
+
+    private JSONObject rpcSnapshot(String event) throws JSONException {
+        JSONObject out = new JSONObject();
+        out.put("ok", true);
+        out.put("event", event);
+        out.put("session", session);
+        out.put("connected", connection != null);
+        out.put("input_visible", isInputViewShown());
+        out.put("editor_package", currentEditorPackage == null ? "" : currentEditorPackage);
+        if (view == null) {
+            out.put("view", JSONObject.NULL);
+            return out;
+        }
+        JSONObject current = new JSONObject(view.toString());
+        out.put("view", current);
+        out.put("editing_text", InputViewValuePolicy.editingText(current));
+        out.put("reading", InputViewValuePolicy.textOr(current, "reading", ""));
+        out.put("scheme", InputViewValuePolicy.scheme(current, -1));
+        out.put("local_mode", InputViewValuePolicy.textOr(current, "local_mode", "none"));
+        JSONArray candidates = current.optJSONArray("candidates");
+        JSONArray texts = new JSONArray();
+        if (candidates != null) {
+            for (int index = 0; index < candidates.length(); index++) {
+                JSONObject entry = candidates.optJSONObject(index);
+                if (entry != null) texts.put(entry.optString("text", ""));
+            }
+        }
+        out.put("candidates", texts);
+        out.put("candidate_count", texts.length());
+        return out;
+    }
+
+    private JSONObject rpcDiagnostics() throws JSONException {
+        JSONObject out = rpcSnapshot("diagnostics");
+        JSONObject details = new JSONObject();
+        details.put("session", session);
+        details.put("has_view", view != null);
+        details.put("candidate_panel_open", candidatePanelOpen);
+        details.put("dedicated_english", dedicatedEnglish);
+        if (view != null) {
+            details.put("generation", view.opt("generation"));
+            details.put("key_grid", InputViewValuePolicy.textOr(view, "key_grid", ""));
+            details.put("local_mode", InputViewValuePolicy.textOr(view, "local_mode", "none"));
+        }
+        out.put("diagnostics", details);
+        return out;
+    }
+
+    private JSONObject rpcUiSnapshot() throws JSONException {
+        JSONObject out = rpcSnapshot("uiSnapshot");
+        JSONObject window = new JSONObject();
+        window.put("input_view_shown", isInputViewShown());
+        window.put("editor_package", currentEditorPackage == null ? "" : currentEditorPackage);
+        window.put("candidate_panel_open", candidatePanelOpen);
+        out.put("window", window);
+        return out;
+    }
+
+    private static String rpcError(String message) {
+        return "{\"ok\":false,\"error\":" + JSONObject.quote(String.valueOf(message)) + "}";
+    }
+
     private static final int STANDARD_TOUCH_LAYOUT = 0;
     static final int QUANPIN_NINE_KEY_LAYOUT = 1;
     static final int JAPANESE_NINE_KEY_LAYOUT = 2;
@@ -2184,6 +2319,7 @@ public final class MSIMEInputService extends InputMethodService {
             theme = getResources().getIdentifier("Theme.MSIME.InputMethod", "style", "app.msime.android");
         if (theme != 0) setTheme(theme);
         super.onCreate();
+        rpcActive = this;
         keyboardSmallestScreenWidthDp = getResources().getConfiguration().smallestScreenWidthDp;
         getContentResolver().registerContentObserver(
             Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, inputMethodWatcher);
@@ -2573,6 +2709,7 @@ public final class MSIMEInputService extends InputMethodService {
         connection = null;
         Telemetry.endInputSession(this);
         imePrivacyGate.release();
+        if (rpcActive == this) rpcActive = null;
         super.onDestroy();
     }
     @Override public boolean onEvaluateFullscreenMode() { return false; }
