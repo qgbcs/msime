@@ -24,6 +24,12 @@ MSIME_EDITION="${MSIME_EDITION:-full}"
 BUILD_ABIS="${BUILD_ABIS:-arm64-v8a}"
 # 1 = 打发布用的瘦包（按需下载词典/语音运行库，仅 full 与 pinyin 可用）；默认 1。
 OMIT_ON_DEMAND="${MSIME_ANDROID_OMIT_ON_DEMAND:-1}"
+# RPC 宿主进程：main = Python/MQTT 只在主进程（方案 A，默认）；ime = 只在 :ime 进程（v3 原型）。
+RPC_HOST="${MSIME_RPC_HOST:-main}"
+if [[ "$RPC_HOST" != main && "$RPC_HOST" != ime ]]; then
+    echo "错误: MSIME_RPC_HOST 只支持 main / ime，当前为 $RPC_HOST" >&2
+    exit 2
+fi
 # 产物目录。
 OUT_DIR="${OUT_DIR:-$PROJECT_DIR/out}"
 # 1 = 缺少 Rust 目标、vcpkg、NDK 时自动用仓库自带脚本补齐；0 = 只检查并报错。
@@ -74,6 +80,7 @@ export CARGO_BUILD_JOBS
 export MSIME_EDITION
 export MSIME_ANDROID_ABIS="$BUILD_ABIS"
 export MSIME_ANDROID_OMIT_ON_DEMAND="$OMIT_ON_DEMAND"
+export MSIME_RPC_HOST="$RPC_HOST"
 # Gradle 对 Maven 限流（429/5xx）自带的失败重试太短，按仓库 CI 的配置放宽。
 export GRADLE_OPTS="${GRADLE_OPTS:--Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=5000}"
 

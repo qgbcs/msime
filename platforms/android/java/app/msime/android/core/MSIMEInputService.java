@@ -1,6 +1,8 @@
 package app.msime.android;
 
 import app.msime.android.LayoutPolicy;
+import app.msime.android.rpc.RpcImeHost;
+import app.msime.android.rpc.RpcUiController;
 
 
 import android.inputmethodservice.InputMethodService;
@@ -135,6 +137,37 @@ public final class MSIMEInputService extends InputMethodService {
         } catch (Throwable error) {
             return rpcError("rpc_failed:" + error);
         }
+    }
+
+    /**
+     * v3 原型：Python 跑在 :ime 里时的同进程入口（任意线程）。
+     * 与 RpcImeProvider 的跨进程入口保持同样的主线程投递与降级语义。
+     */
+    public static String rpcCallAnyThread(String method, String arg, String extra) {
+        MSIMEInputService service = rpcActive;
+        if (service == null) return "{\"ok\":false,\"error\":\"ime_not_active\"}";
+        if (Looper.myLooper() == Looper.getMainLooper())
+            return service.rpcCall(method, arg, extra);
+        final String[] holder = new String[1];
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        boolean posted = service.main.post(() -> {
+            try {
+                holder[0] = service.rpcCall(method, arg, extra);
+            } catch (Throwable failure) {
+                holder[0] = "{\"ok\":false,\"error\":\"ime_call_failed\"}";
+            } finally {
+                latch.countDown();
+            }
+        });
+        if (!posted) return "{\"ok\":false,\"error\":\"ime_busy\"}";
+        try {
+            if (!latch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                return "{\"ok\":false,\"error\":\"ime_timeout\"}";
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return "{\"ok\":false,\"error\":\"ime_interrupted\"}";
+        }
+        return holder[0] == null ? "{\"ok\":false,\"error\":\"ime_no_result\"}" : holder[0];
     }
 
     private String rpcPick(String arg, String expected) throws JSONException {
@@ -2348,6 +2381,8 @@ public final class MSIMEInputService extends InputMethodService {
         imeDictionarySync.start();
         // 键盘进程被系统回收后，下一次弹出键盘先要走这里（#9916）。这时还没进输入框，隐私判断没有依据，耗时先留着，进了允许记录的输入框再写（onStartInput）。
         imeDebugOverlay.holdServiceCreate(SystemClock.uptimeMillis() - createStartedAt);
+        // v3 原型：host=ime 时 Python/MQTT 在键盘进程启动；后台线程，不阻塞首帧。
+        if (RpcUiController.isImeHostMode(this)) RpcImeHost.start(this);
     }
 
     @android.annotation.TargetApi(30)

@@ -11,6 +11,7 @@ import android.util.Log;
 import app.msime.android.BuildConfig;
 import app.msime.android.NativeClient;
 import app.msime.android.HostDeepLink;
+import app.msime.android.MSIMEInputService;
 import app.msime.android.home.HostStore;
 import com.chaquo.python.Python;
 import java.util.ArrayDeque;
@@ -51,6 +52,8 @@ public final class RpcUiController {
     private static final Object TRACE_LOCK = new Object();
     private static final Object STATE_LOCK = new Object();
     private static volatile Context context;
+    /** v3 原型：清单 meta-data 声明 Python/MQTT 的宿主进程；true = 本进程就是 :ime 宿主。 */
+    private static volatile Boolean imeHostMode;
 
     private RpcUiController() {}
 
@@ -67,6 +70,31 @@ public final class RpcUiController {
     private static Context context() {
         Context current = context;
         return current != null ? current : null;
+    }
+
+    /**
+     * v3 原型：RPC 宿主进程。清单 meta-data {@code msime.rpc.host} 为 ime 时，Python/MQTT 只在
+     * {@code :ime} 进程启动，输入调用同进程直调；main（默认）保持方案 A。
+     */
+    public static boolean isImeHostMode(Context current) {
+        Boolean cached = imeHostMode;
+        if (cached != null) return cached;
+        boolean value = false;
+        try {
+            Context app = current == null ? null : current.getApplicationContext();
+            if (app != null) {
+                android.content.pm.ApplicationInfo info = app.getPackageManager()
+                    .getApplicationInfo(app.getPackageName(),
+                        android.content.pm.PackageManager.GET_META_DATA);
+                android.os.Bundle data = info == null ? null : info.metaData;
+                String host = data == null ? null : data.getString("msime.rpc.host");
+                value = host != null && "ime".equalsIgnoreCase(host.trim());
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "rpc host meta-data read failed", error);
+        }
+        imeHostMode = value;
+        return value;
     }
 
     private static SharedPreferences preferences() {
@@ -674,6 +702,15 @@ public final class RpcUiController {
     private static String imeCall(String method, String arg, String arg2) {
         Context current = context();
         if (current == null) return error("controller_not_initialized");
+        // v3 原型：Python 就在 :ime 里时同进程直调；主进程仍走 ContentProvider（provider 也在 :ime）。
+        if (MSIMEInputService.active() != null) {
+            try {
+                String value = MSIMEInputService.rpcCallAnyThread(method, arg, arg2);
+                return value == null ? error("ime_no_result") : value;
+            } catch (Throwable error) {
+                return error("ime_call_failed:" + error);
+            }
+        }
         // 关键约束：键盘进程没起来或当前不是本输入法时直接降级，不触发 ContentProvider
         // 实例化，否则 call() 会把 :ime 反向拉起。
         if (!isImeSelected(current)) return error("ime_not_active");

@@ -199,6 +199,13 @@ android {
         buildConfigField("String", "BUILD_TIME", "\"$buildTime\"")
         // 宿主经反射读它（AppVersionPolicy.playDistribution），理由同上。
         buildConfigField("String", "DISTRIBUTION", "\"$distribution\"")
+        // RPC 宿主进程：main = Python/MQTT 只在主进程（方案 A）；ime = 只在 :ime 进程（v3 原型）。
+        // 由 build-apk.sh 从 MSIME_RPC_HOST 转交，经清单占位符写进 meta-data，运行时读不到 Gradle 生成类也能判断。
+        val rpcHost = (findProperty("msimeRpcHost") as String?)?.trim()?.takeIf { it.isNotEmpty() } ?: "main"
+        check(rpcHost == "main" || rpcHost == "ime") {
+            "msimeRpcHost supports main and ime, got '$rpcHost'"
+        }
+        manifestPlaceholders["msimeRpcHost"] = rpcHost
         ndk { abiFilters += nativeAbis }
     }
 

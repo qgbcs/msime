@@ -212,7 +212,7 @@ gradlew="$gradle_dir/gradlew"
 version_args=()
 [[ -n "${MSIME_ANDROID_VERSION:-}" ]] && version_args+=("-PmsimeVersion=$MSIME_ANDROID_VERSION")
 if [ "$distribution" = play ]; then gradle_task="bundle${flavor}Release"; else gradle_task="assemble${flavor}Release"; fi
-ANDROID_HOME="$android_sdk" "$gradlew" --project-dir "$gradle_dir" --console=plain "-PmsimeAbis=$abi_list" "-PmsimeDistribution=$distribution" ${version_args[@]+"${version_args[@]}"} "$gradle_task"
+ANDROID_HOME="$android_sdk" "$gradlew" --project-dir "$gradle_dir" --console=plain "-PmsimeAbis=$abi_list" "-PmsimeDistribution=$distribution" "-PmsimeRpcHost=${MSIME_RPC_HOST:-main}" ${version_args[@]+"${version_args[@]}"} "$gradle_task"
 
 # 签名密钥的选择（发布、beta、本地构建都用同一把发布密钥）见 scripts/signing.sh。
 source "$repo_root/platforms/android/scripts/signing.sh"
