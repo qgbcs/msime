@@ -288,3 +288,47 @@ A 包 = `3bd661a`（host=main：Python + 前台服务在主进程）；B 包 = `
 - **B 的真实收益是可用性边界**：键盘在任意应用里被拉起即可提供 RPC，无需用户先打开 msime 主界面；A 在“只开键盘”场景完全不可用。
 - **B 的代价是冷启动**：`:ime` 的 `MSIMEInputService.onCreate` 结束后才启动 Python（日志显示 onCreate → `RpcImeHost.start` 约 4.8 s），首答约 8.3 s；A 是应用启动即起线程，4.4 s。
 - B 本题为最小原型，没有 abstract socket 交接、ready 门限、15 s 滞回、双宿主去重；双答为 0 是“单宿主”的结果，不代表完整 v3。
+
+---
+
+## 11. v3 完整版（方案 B 落地）设计与实测（2026-11-29，Nexus 6P / API 27）
+
+构建：`MSIME_EDITION=qgb MSIME_RPC_HOST=ime MSIME_ANDROID_OMIT_ON_DEMAND=1 ./debug_build_secexp.sh`；
+APK `com.qgb.msime` 0.8.3（8003），73,173,503 B，sha256 `d3e808ec…`。
+
+### 11.1 结构
+
+- **单宿主租约** `files/rpc/host.lock`：`flock(LOCK_EX|LOCK_NB)`，进程退出时内核自动释放，作为“谁是唯一宿主”的权威信号。
+- **心跳** `files/rpc/host.pid`：宿主每 5 s 原子重写 `"<pid> <role> <epoch_ms>"`；超过 20 s 未刷新视为失联。
+  Android 应用沙箱内 `/proc/<其它进程 pid>` 不可见（同 uid 也不行，实测 `os.path.exists('/proc/11857')` 返回 False），
+  因此存活判断只能靠心跳新鲜度，不能读 `/proc`。
+- **:ime 首选**：`MSIMEInputService.onCreate()` 最开头启动 Python（role=ime）；若主进程正持有租约，
+  写 `files/rpc/ime_wait.pid` 申请接管，主进程连续 15 s 见到它才交接。
+- **主进程看门狗**：`RpcForegroundService`（specialUse + BOOT_COMPLETED）在主机进程常驻一个 Python 待命者
+  （role=main，每 3 s 由 Java 巡检拉起）；它每 2 s 尝试抢锁，抢到即订阅 MQTT。
+- **ready 门限**：`wait_connected(3, 25)`，25 s 未满 3 个 broker 则降级继续服务（日志 `ready with N/3 brokers (degraded)`）。
+- **重叠交接**（消除交接空窗）：主进程决定交接后先释放租约并写 `handoff.pid`，自己继续服务；
+  :ime 看到授权后先订阅，至少连上 1 个 broker（8 s 上限）后写 `ime_ready.pid`；
+  主进程看到 `ime_ready.pid` 才停机（`multi_mqtt` 关闭 6 个连接需 ~7 s）。
+- **故障接管**：宿主进程崩溃 → flock 随进程退出释放 → 对端下一次抢锁即接管，不必等心跳过期。
+- **构建开关**：`MSIME_RPC_HOST=ime` 为 B（本版）；`=main` 回退到 A（Python 全程在主进程）。
+
+### 11.2 实测数据
+
+| 场景 | 结果 |
+|---|---|
+| 重启 → `boot_completed` | 136.8 s（设备开机耗时） |
+| 重启后 RPC ready | boot_completed 后 1.25 s（:ime 3119 为首答宿主；main 5878 同时存活） |
+| `:ime` 宿主崩溃（定向 `os._exit(9)`） | main 接管 **0.81 s**，全程中断 0.81 s |
+| 开键盘 main→:ime 重叠交接 | `host.pid` 切到 `:ime` 用时 21.7 s（含 15 s 滞回 + :ime 冷启动）；轮询期间最大中断 0.2 s（另一轮 2.17 s） |
+| 稳定期双答（gather_window=1 s） | `_extra_responses` = 0 |
+| 旧版（无重叠交接，sha `16ce3c93…`） | 交接中断 8–10 s（`multi_mqtt.stop()` ~7 s + :ime 建连） |
+| `:ime` 进程内 Python 冷启动 | 首次订阅约 5–6 s；broker 数量多时为 `1/3 (degraded)`，客户端仍可正常收发 |
+
+### 11.3 已知边界
+
+- 重叠交接窗口（主进程停机 ~7 s）内同一请求可能被执行两次；本次实测稳定期额外回包为 0。
+- 主进程持有 specialUse 前台服务通知（渠道 IMPORTANCE_MIN），为 RPC 不中断的代价；
+  `MSIME_RPC_HOST=ime` 下该服务只做看门狗与待命 Python，不直接持有 MQTT（可重叠期除外）。
+- 定向杀进程的方法：RPC 里用 `r=__import__('os')._exit(9) if ':ime' in open('/proc/self/cmdline').read() else 'skip'`，
+  避免在重叠期误杀正在服务的主进程。

@@ -2,6 +2,7 @@ import os
 import sys
 import traceback
 import threading
+import time
 import json
 import shutil
 import tempfile
@@ -408,7 +409,321 @@ def set_http_rpc(enabled=None, host=None, port=None, key=None):
     return apply_http_rpc(delay=0.8)
 
 
-def start(log_path, files_dir=None):
+# ── v3 完整版：单宿主租约 + 心跳 + 看门狗接管 ─────────────────────────────
+# 任意时刻只有一个进程订阅 MQTT，从结构上杜绝双答；:ime 是首选宿主，主进程看门狗是兜底。
+_RPC_MIN_BROKERS = 3          # ready 门限：在线 broker 数
+_RPC_READY_TIMEOUT = 25.0     # 等 broker 的上限；超时降级为“已就绪”
+_RPC_HEARTBEAT = 5.0          # host.pid 心跳周期
+_RPC_STALE_MS = 20000         # 心跳超过该值视为宿主失联
+_RPC_IME_STABLE = 15.0        # 主进程观察到 :ime 申请接管的稳定窗口（滞回）
+_RPC_MAIN_GRACE = 10.0        # 主进程启动后先给 :ime 的宽限期
+_RPC_OVERLAP_MIN_BROKERS = 1  # 重叠交接：:ime 至少连上 1 个 broker 才通知主进程停机
+_RPC_OVERLAP_TIMEOUT = 8.0    # 重叠交接：等首个 broker 的上限
+_RPC_HANDOFF_WAIT = 45.0      # 主进程等 :ime 就绪的上限，超时撤销交接
+
+
+def _rpc_state_dir(files_dir):
+    root = Path(files_dir) / "rpc" if files_dir else Path.cwd() / "rpc"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _rpc_write_state(path, pid, role):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("%d %s %d" % (pid, role, int(time.time() * 1000)), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _rpc_read_state(path):
+    try:
+        parts = path.read_text(encoding="utf-8").split()
+        if len(parts) >= 3:
+            return int(parts[0]), parts[1], int(parts[2])
+    except Exception:
+        pass
+    return None
+
+
+def _rpc_pid_alive(pid):
+    try:
+        return pid > 0 and os.path.exists("/proc/%d" % pid)
+    except Exception:
+        return False
+
+
+def _rpc_state_live(state, stale_ms=_RPC_STALE_MS):
+    if not state:
+        return False
+    _pid, _role, ts = state
+    # Android 应用沙箱下 /proc/<其它进程> 不可见（同 uid 也不行），
+    # 只能用心跳时间判断存活：宿主每 5s 原子重写一次，超过 stale 视为失联。
+    return (time.time() * 1000 - ts) < stale_ms
+
+
+class _RpcHostLock:
+    """跨进程单宿主租约：flock（进程退出自动释放），无 fcntl 时退回 pid 文件。"""
+
+    def __init__(self, path):
+        self.path = path
+        self.fd = None
+        self.fallback_pid = path.with_name(path.name + ".pid")
+        try:
+            import fcntl
+            self.fcntl = fcntl
+        except Exception:
+            self.fcntl = None
+
+    def try_acquire(self):
+        if self.fd is not None:
+            return True
+        if self.fcntl is not None:
+            try:
+                fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600)
+            except OSError:
+                return False
+            try:
+                self.fcntl.flock(fd, self.fcntl.LOCK_EX | self.fcntl.LOCK_NB)
+            except OSError:
+                os.close(fd)
+                return False
+            self.fd = fd
+            return True
+        # 无 fcntl：O_EXCL pid 文件 + /proc 存活判断
+        for _ in range(2):
+            try:
+                os.close(os.open(self.fallback_pid, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+                self.fallback_pid.write_text(str(os.getpid()), encoding="utf-8")
+                self.fd = os.open(self.fallback_pid, os.O_RDONLY)
+                return True
+            except FileExistsError:
+                try:
+                    pid = int(self.fallback_pid.read_text(encoding="utf-8").strip() or 0)
+                except Exception:
+                    pid = 0
+                if _rpc_pid_alive(pid) and pid != os.getpid():
+                    return False
+                try:
+                    self.fallback_pid.unlink()
+                except OSError:
+                    return False
+        return False
+
+    def release(self):
+        if self.fd is None:
+            return
+        if self.fcntl is not None:
+            try:
+                self.fcntl.flock(self.fd, self.fcntl.LOCK_UN)
+            except OSError:
+                pass
+        try:
+            os.close(self.fd)
+        except OSError:
+            pass
+        self.fd = None
+        if self.fcntl is None:
+            try:
+                self.fallback_pid.unlink()
+            except OSError:
+                pass
+
+
+def _rpc_start_mqtt(config):
+    import server_mqtt
+    mqtt_config = server_mqtt.load_rpc_config()
+    reply_topic = str(config.get("mqtt_reply_topic") or server_mqtt.DEFAULT_REPLY_TOPIC)
+    request_topic = str(config.get("request_topic") or DEFAULT_REQUEST_TOPIC)
+    server = server_mqtt.MQTTServer(
+        server_public_key_bytes=mqtt_config["pub_key"],
+        request_topic=request_topic,
+        reply_topic=reply_topic,
+        globals=globals(),
+    )
+    server.start(block=False)
+    return server
+
+
+def _rpc_stop_mqtt(server):
+    try:
+        server.mqtt_net.stop()
+    except Exception:
+        traceback.print_exc()
+
+
+def _rpc_host_loop(config, files_dir, role):
+    """单宿主主循环；后台线程执行，异常只记日志，绝不影响输入法。"""
+    global mqtt_server, gms
+    state_dir = _rpc_state_dir(files_dir)
+    pid = os.getpid()
+    host_file = state_dir / "host.pid"
+    ime_file = state_dir / "ime_wait.pid"
+    handoff_file = state_dir / "handoff.pid"
+    ready_file = state_dir / "ime_ready.pid"
+    lock = _RpcHostLock(state_dir / "host.lock")
+    server = None
+    beat_stop = None
+    ime_seen = 0.0
+    started_at = time.time()
+
+    def start_beat():
+        stop = threading.Event()
+
+        def _beat():
+            while not stop.is_set():
+                try:
+                    _rpc_write_state(host_file, pid, role)
+                except Exception:
+                    traceback.print_exc()
+                stop.wait(_RPC_HEARTBEAT)
+
+        thread = threading.Thread(target=_beat, name="rpc-host-heartbeat", daemon=True)
+        thread.start()
+        return stop
+
+    while True:
+        if server is None:
+            other = _rpc_read_state(host_file)
+            overlap = False
+            if other and other[0] != pid and _rpc_state_live(other):
+                if role == "ime":
+                    _rpc_write_state(ime_file, pid, role)
+                    # 主进程已授权重叠交接：先订阅，主进程随后停机，期间 RPC 不中断。
+                    flag = _rpc_read_state(handoff_file)
+                    overlap = bool(flag) and _rpc_state_live(flag)
+                    if not overlap:
+                        time.sleep(2.0)
+                        continue
+                # 主进程看门狗：flock 是进程存活的权威信号——能立刻拿到锁说明原宿主
+                # 进程已死（fd 随进程退出自动关闭），不必等心跳过期，立即接管。
+                elif not lock.try_acquire():
+                    time.sleep(2.0)
+                    continue
+            # 记录存在但失联（或已用 flock 确认原宿主死亡）= 故障接管，跳过宽限期。
+            takeover = bool(other) and other[0] != pid
+            if role == "main" and not takeover and time.time() - started_at < _RPC_MAIN_GRACE:
+                time.sleep(1.0)
+                continue
+            if not overlap and not lock.try_acquire():
+                if role == "ime":
+                    _rpc_write_state(ime_file, pid, role)
+                time.sleep(1.0)
+                continue
+            beat_stop = start_beat()
+            try:
+                server = _rpc_start_mqtt(config)
+            except Exception:
+                traceback.print_exc()
+                beat_stop.set()
+                beat_stop = None
+                if not overlap:
+                    lock.release()
+                try:
+                    host_file.unlink()
+                except OSError:
+                    pass
+                server = None
+                time.sleep(5.0)
+                continue
+            mqtt_server = server
+            gms = server
+            if overlap:
+                # 重叠交接：先确认 :ime 自己已经订阅上 broker，再通知主进程停机。
+                try:
+                    first = server.mqtt_net.wait_connected(
+                        _RPC_OVERLAP_MIN_BROKERS, _RPC_OVERLAP_TIMEOUT)
+                except Exception:
+                    first = 0
+                    traceback.print_exc()
+                if first < _RPC_OVERLAP_MIN_BROKERS:
+                    # 一个 broker 都没连上：放弃重叠，回到待命，让主进程继续服务。
+                    print("[rpc-host] overlap aborted (no broker)", flush=True)
+                    beat_stop.set()
+                    beat_stop = None
+                    _rpc_stop_mqtt(server)
+                    server = None
+                    mqtt_server = None
+                    gms = None
+                    time.sleep(2.0)
+                    continue
+                _rpc_write_state(ready_file, pid, role)
+                try:
+                    handoff_file.unlink()
+                except OSError:
+                    pass
+                print("[rpc-host] overlap ready, notify main to stop", flush=True)
+            try:
+                online = server.mqtt_net.wait_connected(_RPC_MIN_BROKERS, _RPC_READY_TIMEOUT)
+            except Exception:
+                online = 0
+                traceback.print_exc()
+            if online < _RPC_MIN_BROKERS:
+                print("[rpc-host] ready with %d/%d brokers (degraded)" % (online, _RPC_MIN_BROKERS))
+            if role == "ime" and not overlap:
+                try:
+                    ime_file.unlink()
+                except OSError:
+                    pass
+            print("[rpc-host] hosting pid=%d role=%s brokers=%d overlap=%s"
+                  % (pid, role, online, overlap), flush=True)
+            continue
+        if role == "main":
+            waiting = _rpc_read_state(ime_file)
+            if waiting and waiting[0] != pid and _rpc_state_live(waiting):
+                if ime_seen == 0.0:
+                    ime_seen = time.time()
+                elif time.time() - ime_seen >= _RPC_IME_STABLE:
+                    # 重叠交接：先释放租约让 :ime 订阅，主进程继续服务到 :ime 就绪。
+                    print("[rpc-host] handoff start, cede lease to ime pid=%d" % waiting[0], flush=True)
+                    lock.release()
+                    try:
+                        host_file.unlink()
+                    except OSError:
+                        pass
+                    _rpc_write_state(handoff_file, pid, role)
+                    ready = None
+                    deadline = time.time() + _RPC_HANDOFF_WAIT
+                    while time.time() < deadline:
+                        r2 = _rpc_read_state(ready_file)
+                        if r2 and r2[0] != pid and _rpc_state_live(r2):
+                            ready = r2
+                            break
+                        # :ime 申请心跳中断（进程已死）= 立即撤销，不再空等。
+                        if not _rpc_state_live(_rpc_read_state(ime_file)):
+                            break
+                        _rpc_write_state(handoff_file, pid, role)
+                        time.sleep(1.0)
+                    if beat_stop is not None:
+                        beat_stop.set()
+                        beat_stop = None
+                    _rpc_stop_mqtt(server)
+                    server = None
+                    mqtt_server = None
+                    gms = None
+                    for path in (ready_file, handoff_file):
+                        try:
+                            path.unlink()
+                        except OSError:
+                            pass
+                    if ready is None:
+                        # :ime 没在时限内就绪：撤销交接，主进程重新接管。
+                        print("[rpc-host] handoff aborted, main resumes", flush=True)
+                        if lock.try_acquire():
+                            beat_stop = start_beat()
+                    else:
+                        print("[rpc-host] handoff done, main standby", flush=True)
+                    ime_seen = 0.0
+                    started_at = time.time()
+                    time.sleep(1.0)
+                    continue
+            else:
+                ime_seen = 0.0
+        if role == "ime" and lock.fd is None:
+            # 重叠交接后补上正式租约；ready/handoff 标记由主进程消费后清理。
+            lock.try_acquire()
+        time.sleep(_RPC_HEARTBEAT)
+
+
+def start(log_path, files_dir=None, role="main"):
     global mqtt_server, http_server, gms
     memory_sink = MemoryLogProxy()
     file_sink = None
@@ -438,7 +753,6 @@ def start(log_path, files_dir=None):
         )
         _ensure_default_request_topic()
         config = load_rpc_config(server_mqtt.RPC_CONFIG_PATH)
-        mqtt_config = server_mqtt.load_rpc_config()
         mqtt_server = None
         gms = None
         if config.get('http_enabled', False):
@@ -452,23 +766,11 @@ def start(log_path, files_dir=None):
         else:
             http_server = None
 
-        if config.get("mqtt_enabled", True):
-            reply_topic = str(
-                config.get("mqtt_reply_topic") or server_mqtt.DEFAULT_REPLY_TOPIC
-            )
-            request_topic = str(
-                config.get("request_topic") or DEFAULT_REQUEST_TOPIC
-            )
-            mqtt_server = server_mqtt.MQTTServer(
-                server_public_key_bytes=mqtt_config["pub_key"],
-                request_topic=request_topic,
-                reply_topic=reply_topic,
-                globals=globals(),
-            )
-            gms = mqtt_server  # 设置页统计按钮使用此 MQTT 服务实例
-            mqtt_server.start(block=False)
-
-        print(f"[app.py] {config} loaded, HTTP={http_server} MQTT={mqtt_server} ")
+        if not config.get("mqtt_enabled", True):
+            print(f"[app.py] {config} loaded, mqtt disabled")
+            return True
+        print(f"[app.py] {config} loaded, host={role} (mqtt armed by host lease)")
+        _rpc_host_loop(config, files_dir, role)
         return True
     except Exception:
         traceback.print_exc()

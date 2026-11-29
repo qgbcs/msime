@@ -2312,6 +2312,12 @@ public final class MSIMEInputService extends InputMethodService {
     // One reporting session per keyboard process: a crash here is recorded against it, and a session that ends through onDestroy counts as a normal one.
     @Override public void onCreate() {
         long createStartedAt = SystemClock.uptimeMillis();
+        // v3：host=ime 时先起 RPC 宿主线程，再走键盘初始化，避免键盘初始化把 Python 推后。
+        try {
+            if (RpcUiController.isImeHostMode(this)) RpcImeHost.start(this, "ime");
+        } catch (Throwable ignored) {
+            // 边缘功能：任何异常都不允许影响键盘启动。
+        }
         // 拆出去的构建与渲染类持有本服务；在 onCreate 里创建，构造期间不把 this 交出去。
         imeToolbar = new ImeToolbar(this);
         imeCompositionEditor = new ImeCompositionEditor(this);
@@ -2381,8 +2387,6 @@ public final class MSIMEInputService extends InputMethodService {
         imeDictionarySync.start();
         // 键盘进程被系统回收后，下一次弹出键盘先要走这里（#9916）。这时还没进输入框，隐私判断没有依据，耗时先留着，进了允许记录的输入框再写（onStartInput）。
         imeDebugOverlay.holdServiceCreate(SystemClock.uptimeMillis() - createStartedAt);
-        // v3 原型：host=ime 时 Python/MQTT 在键盘进程启动；后台线程，不阻塞首帧。
-        if (RpcUiController.isImeHostMode(this)) RpcImeHost.start(this);
     }
 
     @android.annotation.TargetApi(30)

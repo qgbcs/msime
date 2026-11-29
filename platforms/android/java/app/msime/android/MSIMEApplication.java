@@ -20,8 +20,9 @@ import java.nio.charset.StandardCharsets;
  * 唯一守卫。主进程不被键盘保活，所以这里同时拉起一个 specialUse 前台服务，保证“任意时刻都能收到
  * MQTT 请求”；失败只记日志，不影响输入法本身。
  *
- * <p>ime（v3 原型，方案 B）：Python/MQTT 改由 {@code :ime} 启动（见 RpcImeHost），主进程与键盘进程
- * 这里都只初始化控制面，不拉前台服务、不启动 Python。
+ * <p>ime（v3 完整版，方案 B）：Python/MQTT 的首选宿主是 {@code :ime}（见 RpcImeHost）；主进程不启动
+ * Python，但会拉起一个只做巡检的前台服务：发现 :ime 宿主失联时由看门狗把 Python 拉起来接管，
+ * 保证 RPC 不断线。
  */
 public final class MSIMEApplication extends Application {
     private static final String TAG = "MSIMEApplication";
@@ -35,12 +36,20 @@ public final class MSIMEApplication extends Application {
             Log.w(TAG, "rpc host meta-data read failed", error);
         }
         if (imeHost) {
-            // v3 原型：Python/MQTT 归 :ime 进程，两个进程都只初始化控制面；
-            // 主进程不拉前台服务、不启动 Python。
+            // v3 完整版：Python/MQTT 的首选宿主是 :ime；主进程只跑看门狗前台服务，
+            // 发现 :ime 宿主失联才由看门狗把 Python 拉起来接管，保证 RPC 不断线。
             try {
                 RpcUiController.initialize(this);
             } catch (Throwable error) {
                 Log.w(TAG, "RPC controller init failed", error);
+            }
+            if (!isMainProcess()) return;
+            try {
+                Intent service = new Intent(this, RpcForegroundService.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+                else startService(service);
+            } catch (Throwable error) {
+                Log.w(TAG, "watchdog service start failed", error);
             }
             return;
         }
